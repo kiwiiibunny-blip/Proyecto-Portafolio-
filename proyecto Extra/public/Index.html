@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Portafolio 3D</title>
+
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+}
+#panel {
+  position: absolute;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.6);
+  color: white;
+  padding: 14px 22px;
+  border-radius: 12px;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="mycanvas"></canvas>
+
+<div id="panel">
+  <h1>Portafolio</h1>
+  <p>Haz clic para navegar y hacer zoom </p>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './GLTFLoader.js';
+
+/* =====================
+   RENDERER
+===================== */
+const renderer = new THREE.WebGLRenderer({
+  canvas: document.getElementById('mycanvas'),
+  antialias: true
+});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+
+/* =====================
+   SCENE
+===================== */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf2d7e3);
+
+/* =====================
+   CAMERA
+===================== */
+const camera = new THREE.PerspectiveCamera(
+  70,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  2000
+);
+
+const baseY = 1.6;
+const lookDown = -0.3;
+
+camera.position.set(0, baseY, 16);
+camera.rotation.order = "YXZ";
+camera.rotation.x = lookDown;
+
+/* =====================
+   LUCES
+===================== */
+scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+dirLight.position.set(5, 10, 5);
+scene.add(dirLight);
+
+/* =====================
+   RAYCASTER + ZOOM
+===================== */
+const raycaster = new THREE.Raycaster();
+const mouse = new THREE.Vector2();
+
+let zoomActivo = false;
+let zoomTargetPos = new THREE.Vector3();
+let zoomLookAt = new THREE.Vector3();
+
+/* =====================
+   CUARTO (GLB)
+===================== */
+const gltfLoader = new GLTFLoader();
+
+gltfLoader.load('./cuarto.glb', (gltf) => {
+  const model = gltf.scene;
+
+  model.traverse(obj => {
+    if (obj.isMesh) {
+      obj.material.side = THREE.DoubleSide;
+    }
+  });
+
+  const box = new THREE.Box3().setFromObject(model);
+  const center = box.getCenter(new THREE.Vector3());
+  model.position.sub(center);
+
+  scene.add(model);
+});
+
+/* =====================
+   PLANOS / IMÁGENES
+===================== */
+const textureLoader = new THREE.TextureLoader();
+const pizarrones = [];
+
+function crearPlano(imagen, ancho, alto, x, y, z, rotY = 0, esPizarron = false) {
+  const textura = textureLoader.load(imagen);
+
+  const material = new THREE.MeshBasicMaterial({
+    map: textura,
+    side: THREE.DoubleSide
+  });
+
+  const plano = new THREE.Mesh(
+    new THREE.PlaneGeometry(ancho, alto),
+    material
+  );
+
+  plano.position.set(x, y, z);
+  plano.rotation.y = rotY;
+
+  if (esPizarron) {
+    plano.userData.tipo = "pizarron";
+    pizarrones.push(plano);
+  }
+
+  scene.add(plano);
+}
+
+/* =====================
+   PIZARRONES (INFO)
+===================== */
+crearPlano('imagenes/pizarron1.jpg', 35, 20, -40, -2, -87, 0, true);
+crearPlano('imagenes/pizarron2.jpg', 30, 20, -3,  -2, -87, 0, true);
+crearPlano('imagenes/pizarron3.jpg', 30, 20, 30,  -2, -87, 0, true);
+
+/* =====================
+   OTROS ELEMENTOS
+===================== */
+crearPlano('imagenes/pc.jpg', 25, 13, -50, -13, 22, Math.PI / 2);
+
+crearPlano('imagenes/cuadro1.jpg', 14, 21, 41, 13, 85);
+crearPlano('imagenes/cuadro2.jpg', 13, 20, 26, 13, 85);
+crearPlano('imagenes/cuadro3.jpg', 17, 12, 9, 17, 85);
+crearPlano('imagenes/cuadro4.jpg', 20, 20, -12, 13, 85);
+crearPlano('imagenes/cuadro5.jpg', 14, 20, 40, -12, 85);
+
+crearPlano('imagenes/cuadro6.jpg', 1, 1, -4, 2, -85, Math.PI / 2);
+crearPlano('imagenes/cuadro7.jpg', 14, 21, 25, -13, 85, Math.PI);
+crearPlano('imagenes/cuadro8.jpg', 17, 12, 9, 5, 85, Math.PI);
+crearPlano('imagenes/cuadro9.jpg', 15, 22, -15, -14, 85, Math.PI);
+crearPlano('imagenes/cuadro10.jpg',20, 20, 6, -14, 85, Math.PI);
+
+
+/* =====================
+   VISTAS GENERALES
+===================== */
+const views = [
+  { angle: 0, distance: 16, title: "Información" },
+  { angle: Math.PI / 2, distance: 10, title: "Software" },
+  { angle: Math.PI, distance: 8, title: "Trabajos" }
+];
+
+let index = 0;
+let targetAngle = views[0].angle;
+let targetDistance = views[0].distance;
+
+/* =====================
+   CLICK GENERAL + PIZARRÓN
+===================== */
+window.addEventListener('click', (event) => {
+
+  mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+  mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+  raycaster.setFromCamera(mouse, camera);
+  const intersects = raycaster.intersectObjects(pizarrones);
+
+  if (intersects.length > 0) {
+    const pizarron = intersects[0].object;
+
+    zoomActivo = true;
+
+    zoomLookAt.copy(pizarron.position);
+
+    zoomTargetPos.copy(pizarron.position);
+    zoomTargetPos.z += 20;
+    zoomTargetPos.y += 2;
+
+    document.querySelector('#panel h1').textContent = "Información";
+    return;
+  }
+
+  // navegación normal
+  zoomActivo = false;
+  index = (index + 1) % views.length;
+  targetAngle = views[index].angle;
+  targetDistance = views[index].distance;
+  document.querySelector('#panel h1').textContent = views[index].title;
+});
+
+
+
+
+///
+// ===============================
+// LUCIÉRNAGAS (FIREFLIES)
+// ===============================
+
+const fireflyCount = 150;
+const fireflyGeometry = new THREE.BufferGeometry();
+const fireflyPositions = new Float32Array(fireflyCount * 3);
+
+for (let i = 0; i < fireflyCount; i++) {
+  fireflyPositions[i * 3 + 0] = (Math.random() - 0.5) * 120; // X
+  fireflyPositions[i * 3 + 1] = Math.random() * 40 + 5;     // Y
+  fireflyPositions[i * 3 + 2] = (Math.random() - 0.5) * 120; // Z
+}
+
+fireflyGeometry.setAttribute(
+  'position',
+  new THREE.BufferAttribute(fireflyPositions, 3)
+);
+
+const fireflyMaterial = new THREE.PointsMaterial({
+  color: 0xfff6a0,
+  size: 0.9,
+  transparent: true,
+  opacity: 0.9,
+  blending: THREE.AdditiveBlending,
+  depthWrite: false
+});
+
+const fireflies = new THREE.Points(fireflyGeometry, fireflyMaterial);
+scene.add(fireflies);
+
+
+
+
+
+
+
+/* =====================
+   ANIMACIÓN
+===================== */
+function animate() {
+  requestAnimationFrame(animate);
+// ===============================
+// ANIMACIÓN LUCIÉRNAGAS
+// ===============================
+
+const time = Date.now() * 0.002;
+const positions = fireflyGeometry.attributes.position.array;
+
+for (let i = 0; i < fireflyCount; i++) {
+  positions[i * 3 + 1] += Math.sin(time + i) * 0.02; // flotan
+}
+
+fireflyGeometry.attributes.position.needsUpdate = true;
+
+// parpadeo suave
+fireflyMaterial.opacity = 0.6 + Math.sin(time * 2) * 0.3;
+
+  if (zoomActivo) {
+    camera.position.lerp(zoomTargetPos, 0.08);
+    camera.lookAt(zoomLookAt);
+  } else {
+    camera.rotation.y += (targetAngle - camera.rotation.y) * 0.06;
+    camera.rotation.x = lookDown;
+
+    const currentDistance = Math.sqrt(
+      camera.position.x ** 2 +
+      camera.position.z ** 2
+    );
+
+    const newDistance =
+      currentDistance + (targetDistance - currentDistance) * 0.06;
+
+    camera.position.x = Math.sin(camera.rotation.y) * newDistance;
+    camera.position.z = Math.cos(camera.rotation.y) * newDistance;
+    camera.position.y = baseY;
+  }
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+/* =====================
+   RESIZE
+===================== */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+
+</body>
+</html>

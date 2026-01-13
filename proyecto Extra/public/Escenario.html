@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Portafolio 3D</title>
+
+<style>
+body {
+  margin: 0;
+  overflow: hidden;
+}
+canvas {
+  display: block;
+}
+#panel {
+  position: absolute;
+  bottom: 30px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0,0,0,0.6);
+  color: white;
+  padding: 14px 22px;
+  border-radius: 12px;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+</style>
+</head>
+
+<body>
+
+<canvas id="mycanvas"></canvas>
+
+<div id="panel">
+  <h1>Portafolio</h1>
+  <p>Haz clic para navegar</p>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "./three.module.js"
+  }
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from './GLTFLoader.js';
+
+/* =====================
+   RENDERER
+===================== */
+const renderer = new THREE.WebGLRenderer({
+  canvas: document.getElementById('mycanvas'),
+  antialias: true
+});
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(window.devicePixelRatio);
+
+/* =====================
+   SCENE
+===================== */
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xf2d7e3);
+
+/* =====================
+   CAMERA (CONFIGURACIÓN CORRECTA)
+===================== */
+const camera = new THREE.PerspectiveCamera(
+  70,
+  window.innerWidth / window.innerHeight,
+  0.1,
+  2000
+);
+
+// 🎯 PARÁMETROS CLAVE
+const baseY = -2;          // altura de ojos
+const lookDown = -0.3;     // inclinación hacia abajo
+let baseDistance = 16;
+
+camera.position.set(0, baseY, baseDistance);
+
+camera.rotation.order = "YXZ";
+camera.rotation.x = lookDown;
+
+/* =====================
+   LUCES
+===================== */
+scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+dirLight.position.set(5, 10, 5);
+scene.add(dirLight);
+
+
+
+
+/* =====================
+   MODELO
+===================== */
+const loader = new GLTFLoader();
+
+loader.load('./cuarto.glb', (gltf) => {
+  const model = gltf.scene;
+  scene.add(model);
+
+  // Centrar el cuarto
+  const box = new THREE.Box3().setFromObject(model);
+  const center = box.getCenter(new THREE.Vector3());
+  model.position.sub(center);
+});
+
+/* =====================
+   VISTAS FIJAS
+===================== */
+const views = [
+  {
+    angle: 0,
+    distance: 16,
+    title: "Cama "
+  },
+  {
+    angle:  3,
+    distance: 16,
+    title: " Pared"
+  },
+  {
+    angle: Math.PI / 2,
+    distance: 10,
+    title: "(PC)"
+  }
+];
+
+let index = 0;
+let targetAngle = views[0].angle;
+let targetDistance = views[0].distance;
+
+
+
+
+
+/* =====================
+   CLICK → CAMBIAR VISTA
+===================== */
+window.addEventListener('click', () => {
+  index = (index + 1) % views.length;
+  targetAngle = views[index].angle;
+  targetDistance = views[index].distance;
+
+  document.querySelector('#panel h1').textContent =
+    views[index].title;
+});
+
+/* =====================
+   ANIMACIÓN (CLAVE)
+===================== */
+function animate() {
+  requestAnimationFrame(animate);
+
+  // Rotar solo en Y
+  camera.rotation.y += (targetAngle - camera.rotation.y) * 0.06;
+
+  // Mantener inclinación hacia abajo
+  camera.rotation.x = lookDown;
+
+  // Distancia tipo "dolly"
+  const currentDistance = Math.sqrt(
+    camera.position.x ** 2 +
+    camera.position.z ** 2
+  );
+
+  const newDistance =
+    currentDistance + (targetDistance - currentDistance) * 0.06;
+
+  camera.position.x = Math.sin(camera.rotation.y) * newDistance;
+  camera.position.z = Math.cos(camera.rotation.y) * newDistance;
+  camera.position.y = baseY;
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+/* =====================
+   RESIZE
+===================== */
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+
+</body>
+</html>
+
+
+
